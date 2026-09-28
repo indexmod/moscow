@@ -86,123 +86,210 @@ const html = `<!doctype html>
 <title>Moscow</title>
 
 <style>
+:root{
+  color-scheme:dark;
+  --dot-size:clamp(12px,1.15vw,18px);
+  --label-size:clamp(14px,1.65vw,22px);
+}
+
+*{
+  box-sizing:border-box;
+}
+
 html,body{
   margin:0;
   width:100%;
   height:100%;
   overflow:hidden;
-  background:#0f0f10;
-  font-family:Arial;
+  background:#000;
+  font-family:Arial,Helvetica,sans-serif;
 }
 
-/* ===================== */
-/* BACKGROUND SVG */
-/* ===================== */
-#bg{
+body{
+  overscroll-behavior:none;
+}
+
+/* Центральный шар — неподвижная система отсчёта всей карты. */
+#sphere{
   position:fixed;
-  inset:0;
-  width:100%;
-  height:100%;
+  left:50%;
+  top:50%;
+  width:clamp(112px,22vmin,260px);
+  aspect-ratio:1;
+  border-radius:50%;
+  transform:translate(-50%,-50%);
   z-index:0;
   pointer-events:none;
+  background:
+    radial-gradient(circle at 31% 25%,rgba(255,255,255,.95) 0 1.5%,rgba(255,255,255,.34) 2%,transparent 12%),
+    radial-gradient(circle at 38% 34%,#777 0,#303030 24%,#111 52%,#030303 76%,#000 100%);
+  box-shadow:
+    inset -2.5vmin -3vmin 5vmin rgba(0,0,0,.85),
+    inset 1.2vmin 1vmin 2.8vmin rgba(255,255,255,.13),
+    0 0 0 1px rgba(255,255,255,.24),
+    0 0 8vmin rgba(255,255,255,.07);
 }
 
-/* ===================== */
-/* WORKSPACE */
-/* ===================== */
+#sphere::before,
+#sphere::after{
+  content:"";
+  position:absolute;
+  border:1px solid rgba(255,255,255,.34);
+  border-radius:50%;
+}
+
+#sphere::before{
+  inset:17% 7%;
+  transform:rotate(-28deg);
+}
+
+#sphere::after{
+  inset:7% 32%;
+  transform:rotate(28deg);
+}
+
 #workspace{
   position:fixed;
   inset:0;
   z-index:1;
+  touch-action:none;
 }
 
 .node{
   position:absolute;
   display:flex;
   align-items:center;
-  gap:10px;
+  gap:clamp(7px,1vw,12px);
+  max-width:min(64vw,520px);
+  transform:translateY(-50%);
+  user-select:none;
+  -webkit-user-select:none;
+}
+
+.node.flip{
+  flex-direction:row-reverse;
+  transform:translate(-100%,-50%);
 }
 
 .dot{
-  width:10px;
-  height:10px;
+  flex:0 0 auto;
+  width:var(--dot-size);
+  height:var(--dot-size);
   border-radius:50%;
-  background:white;
+  background:#fff;
   cursor:grab;
+  touch-action:none;
+  box-shadow:0 0 18px currentColor;
+}
+
+.node.dragging{
+  z-index:10;
+}
+
+.node.dragging .dot{
+  cursor:grabbing;
+  transform:scale(1.28);
 }
 
 .title{
-  color:white;
+  min-width:0;
+  overflow:hidden;
+  color:#fff;
   text-decoration:none;
-  font-size:20px;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:var(--label-size);
+  line-height:1.08;
+  text-shadow:0 1px 6px #000,0 0 14px #000;
 }
 
 .del{
-  color:white;
+  flex:0 0 auto;
+  color:#fff;
   cursor:pointer;
-  opacity:0.6;
-  margin-left:4px;
-}
-.del:hover{ opacity:1; }
-
-/* ===================== */
-/* LEGEND */
-/* ===================== */
-.legend{
-  position:fixed;
-  right:18px;
-  bottom:18px;
-  z-index:2;
-  color:white;
-  font-size:12px;
-  font-family:Arial;
-  opacity:0.75;
-  pointer-events:none;
+  opacity:.35;
+  font-size:clamp(12px,1.15vw,16px);
+  line-height:1;
+  padding:8px 2px;
 }
 
-.legend div{
-  display:flex;
-  align-items:center;
-  gap:6px;
-  margin-top:4px;
+.del:hover,
+.del:focus-visible{
+  opacity:1;
 }
 
-.legend i{
-  width:10px;
-  height:10px;
-  border-radius:50%;
-  display:block;
+@media (max-width:600px){
+  .node{
+    max-width:76vw;
+  }
+
+  .del{
+    padding:10px 3px;
+  }
 }
 </style>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='black'/%3E%3Ccircle cx='11' cy='13' r='2' fill='white'/%3E%3Ccircle cx='21' cy='13' r='2' fill='white'/%3E%3Crect x='12' y='20' width='8' height='2' rx='1' fill='white'/%3E%3C/svg%3E">
 </head>
 
 <body>
-
-<!-- ===================== -->
-<!-- 4 INTERSECTING CIRCLES -->
-<!-- ===================== -->
-<svg id="bg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
-  <circle cx="35" cy="50" r="28" fill="none" stroke="red" stroke-width="0.6" opacity="0.25"/>
-  <circle cx="65" cy="50" r="28" fill="none" stroke="blue" stroke-width="0.6" opacity="0.25"/>
-  <circle cx="50" cy="35" r="28" fill="none" stroke="green" stroke-width="0.6" opacity="0.25"/>
-  <circle cx="50" cy="65" r="28" fill="none" stroke="orange" stroke-width="0.6" opacity="0.25"/>
-</svg>
-
+<div id="sphere" aria-hidden="true"></div>
 <div id="workspace"></div>
-
-<!-- LEGEND -->
-<div class="legend">
-  <div><i style="background:red"></i> старые</div>
-  <div><i style="background:blue"></i> новые</div>
-  <div><i style="background:green"></i> дальние</div>
-  <div><i style="background:orange"></i> центральные</div>
-</div>
 
 <script>
 const ws = document.getElementById("workspace");
 let nodes = [];
 let busy = false;
+let savePromise = Promise.resolve();
+
+const colorAnchors = [
+  { x:0.5, y:0.5, color:[255,255,255] },
+  { x:0,   y:0,   color:[255,59,48] },
+  { x:1,   y:0,   color:[45,112,255] },
+  { x:1,   y:1,   color:[255,149,0] },
+  { x:0,   y:1,   color:[48,209,88] }
+];
+
+function clamp(value,min,max){
+  return Math.min(max,Math.max(min,value));
+}
+
+function normalizedPosition(d){
+  if(Number.isFinite(d.nx) && Number.isFinite(d.ny)){
+    return {
+      x:clamp(d.nx,0.015,0.985),
+      y:clamp(d.ny,0.025,0.975)
+    };
+  }
+
+  // Миграция старых данных, которые были сохранены в пикселях.
+  const oldX = Number.isFinite(d.x) ? d.x : innerWidth/2;
+  const oldY = Number.isFinite(d.y) ? d.y : innerHeight/2;
+
+  if(oldX >= 0 && oldX <= 1 && oldY >= 0 && oldY <= 1){
+    return { x:oldX, y:oldY };
+  }
+
+  return {
+    x:clamp(oldX/innerWidth,0.015,0.985),
+    y:clamp(oldY/innerHeight,0.025,0.975)
+  };
+}
+
+function colorAt(x,y){
+  let total = 0;
+  const channels = [0,0,0];
+
+  for(const anchor of colorAnchors){
+    const distance = Math.hypot(x-anchor.x,y-anchor.y);
+    const weight = 1/Math.pow(distance+0.065,3.35);
+    total += weight;
+    channels[0] += anchor.color[0]*weight;
+    channels[1] += anchor.color[1]*weight;
+    channels[2] += anchor.color[2]*weight;
+  }
+
+  return "rgb(" + channels.map(value=>Math.round(value/total)).join(",") + ")";
+}
 
 // =====================
 // PASTE
@@ -223,8 +310,8 @@ document.addEventListener("paste", async (e) => {
       id: crypto.randomUUID(),
       title: meta.title || "Untitled",
       link: text,
-      x: innerWidth/2,
-      y: innerHeight/2
+      nx: 0.5,
+      ny: 0.5
     });
 
     ws.appendChild(node.el);
@@ -243,9 +330,6 @@ function createNode(d){
   const el = document.createElement("div");
   el.className = "node";
 
-  el.style.left = (d.x||100)+"px";
-  el.style.top = (d.y||100)+"px";
-
   const dot = document.createElement("div");
   dot.className = "dot";
 
@@ -263,40 +347,73 @@ function createNode(d){
   el.appendChild(a);
   el.appendChild(del);
 
+  const position = normalizedPosition(d);
+
+  function render(){
+    el.style.left = (position.x*innerWidth)+"px";
+    el.style.top = (position.y*innerHeight)+"px";
+    el.classList.toggle("flip",position.x>0.62);
+
+    const color = colorAt(position.x,position.y);
+    dot.style.backgroundColor = color;
+    dot.style.color = color;
+  }
+
+  function moveTo(clientX,clientY,offsetX,offsetY){
+    position.x = clamp((clientX-offsetX)/innerWidth,0.015,0.985);
+    position.y = clamp((clientY-offsetY)/innerHeight,0.025,0.975);
+    render();
+  }
+
   del.onclick = () => {
     el.remove();
     nodes = nodes.filter(n => n.id !== d.id);
     save();
   };
 
-  let drag=false,dx=0,dy=0;
+  let drag = false;
+  let offsetX = 0;
+  let offsetY = 0;
 
-  dot.onpointerdown = e => {
-    drag=true;
-    dx=e.clientX-el.offsetLeft;
-    dy=e.clientY-el.offsetTop;
-  };
+  dot.addEventListener("pointerdown",e=>{
+    e.preventDefault();
+    drag = true;
+    offsetX = e.clientX-position.x*innerWidth;
+    offsetY = e.clientY-position.y*innerHeight;
+    el.classList.add("dragging");
+    dot.setPointerCapture(e.pointerId);
+  });
 
-  window.onpointermove = e => {
+  dot.addEventListener("pointermove",e=>{
     if(!drag) return;
-    el.style.left=(e.clientX-dx)+"px";
-    el.style.top=(e.clientY-dy)+"px";
-  };
+    moveTo(e.clientX,e.clientY,offsetX,offsetY);
+  });
 
-  window.onpointerup = () => {
-    drag=false;
+  function finishDrag(e){
+    if(!drag) return;
+    drag = false;
+    el.classList.remove("dragging");
+    if(dot.hasPointerCapture(e.pointerId)){
+      dot.releasePointerCapture(e.pointerId);
+    }
     save();
-  };
+  }
+
+  dot.addEventListener("pointerup",finishDrag);
+  dot.addEventListener("pointercancel",finishDrag);
+
+  render();
 
   return {
     id:d.id,
     el,
+    render,
     get:()=>({
       id:d.id,
       title:d.title,
       link:d.link,
-      x:parseInt(el.style.left||0),
-      y:parseInt(el.style.top||0)
+      nx:Number(position.x.toFixed(6)),
+      ny:Number(position.y.toFixed(6))
     })
   };
 }
@@ -305,13 +422,17 @@ function createNode(d){
 // SAVE / LOAD
 // =====================
 async function save(){
-  await fetch("/api/save",{
-    method:"POST",
-    headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({
-      cards:nodes.map(n=>n.get())
-    })
-  });
+  const body = JSON.stringify({ cards:nodes.map(n=>n.get()) });
+
+  savePromise = savePromise
+    .catch(()=>{})
+    .then(()=>fetch("/api/save",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body
+    }));
+
+  return savePromise;
 }
 
 async function load(){
@@ -324,6 +445,10 @@ async function load(){
     nodes.push(n);
   }
 }
+
+window.addEventListener("resize",()=>{
+  for(const node of nodes) node.render();
+});
 
 load();
 </script>
