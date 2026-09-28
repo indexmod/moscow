@@ -109,43 +109,21 @@ body{
   overscroll-behavior:none;
 }
 
-/* Центральный шар — неподвижная система отсчёта всей карты. */
-#sphere{
+/* Логотип в центре — неподвижная система отсчёта всей карты. */
+.sphere-logo{
   position:fixed;
   left:50%;
   top:50%;
-  width:clamp(112px,22vmin,260px);
-  aspect-ratio:1;
-  border-radius:50%;
+  width:min(70vw,70vh);
+  height:min(70vw,70vh);
+  max-width:70vw;
+  max-height:70vh;
+  object-fit:contain;
   transform:translate(-50%,-50%);
   z-index:0;
   pointer-events:none;
-  background:
-    radial-gradient(circle at 31% 25%,rgba(255,255,255,.95) 0 1.5%,rgba(255,255,255,.34) 2%,transparent 12%),
-    radial-gradient(circle at 38% 34%,#777 0,#303030 24%,#111 52%,#030303 76%,#000 100%);
-  box-shadow:
-    inset -2.5vmin -3vmin 5vmin rgba(0,0,0,.85),
-    inset 1.2vmin 1vmin 2.8vmin rgba(255,255,255,.13),
-    0 0 0 1px rgba(255,255,255,.24),
-    0 0 8vmin rgba(255,255,255,.07);
-}
-
-#sphere::before,
-#sphere::after{
-  content:"";
-  position:absolute;
-  border:1px solid rgba(255,255,255,.34);
-  border-radius:50%;
-}
-
-#sphere::before{
-  inset:17% 7%;
-  transform:rotate(-28deg);
-}
-
-#sphere::after{
-  inset:7% 32%;
-  transform:rotate(28deg);
+  user-select:none;
+  -webkit-user-drag:none;
 }
 
 #workspace{
@@ -232,7 +210,7 @@ body{
 </head>
 
 <body>
-<div id="sphere" aria-hidden="true"></div>
+<img class="sphere-logo" src="https://indexmod.press/logo.svg" alt="Indexmod" aria-hidden="true">
 <div id="workspace"></div>
 
 <script>
