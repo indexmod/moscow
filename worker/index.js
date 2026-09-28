@@ -137,19 +137,16 @@ body{
   position:absolute;
   display:flex;
   align-items:center;
-  gap:clamp(7px,1vw,12px);
-  max-width:min(64vw,520px);
-  transform:translateY(-50%);
+  width:0;
+  height:0;
   user-select:none;
   -webkit-user-select:none;
 }
 
-.node.flip{
-  flex-direction:row-reverse;
-  transform:translate(-100%,-50%);
-}
-
 .dot{
+  position:absolute;
+  left:0;
+  top:0;
   flex:0 0 auto;
   width:var(--dot-size);
   height:var(--dot-size);
@@ -158,6 +155,7 @@ body{
   cursor:grab;
   touch-action:none;
   box-shadow:0 0 18px currentColor;
+  transform:translate(-50%,-50%);
 }
 
 .node.dragging{
@@ -181,6 +179,47 @@ body{
   text-shadow:0 1px 6px #000,0 0 14px #000;
 }
 
+.label{
+  position:absolute;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:max-content;
+  max-width:min(58vw,480px);
+}
+
+.label a{
+  display:block;
+  width:max-content;
+  max-width:calc(min(58vw,480px) - 28px);
+  white-space:nowrap;
+}
+
+.side-right .label{
+  left:calc(var(--dot-size)/2 + 10px);
+  top:0;
+  transform:translateY(-50%);
+}
+
+.side-left .label{
+  right:calc(var(--dot-size)/2 + 10px);
+  top:0;
+  flex-direction:row-reverse;
+  transform:translateY(-50%);
+}
+
+.side-top .label{
+  left:0;
+  bottom:calc(var(--dot-size)/2 + 10px);
+  transform:translateX(-50%);
+}
+
+.side-bottom .label{
+  left:0;
+  top:calc(var(--dot-size)/2 + 10px);
+  transform:translateX(-50%);
+}
+
 .del{
   flex:0 0 auto;
   color:#fff;
@@ -197,12 +236,34 @@ body{
 }
 
 @media (max-width:600px){
-  .node{
-    max-width:76vw;
+  :root{
+    --dot-size:34px;
+    --label-size:clamp(17px,4.8vw,22px);
+  }
+
+  .dot{
+    box-shadow:0 0 0 6px rgba(255,255,255,.11),0 0 22px currentColor;
+  }
+
+  .label{
+    align-items:flex-start;
+    gap:7px;
+    max-width:min(72vw,320px);
+  }
+
+  .label a{
+    max-width:calc(min(72vw,320px) - 40px);
+    white-space:normal;
+    line-height:1.12;
+  }
+
+  .side-left .label{
+    align-items:flex-start;
   }
 
   .del{
-    padding:10px 3px;
+    padding:3px 5px;
+    font-size:16px;
   }
 }
 </style>
@@ -294,6 +355,7 @@ document.addEventListener("paste", async (e) => {
 
     ws.appendChild(node.el);
     nodes.push(node);
+    scheduleLabelLayout();
     save();
 
   } finally {
@@ -321,16 +383,19 @@ function createNode(d){
   del.className = "del";
   del.textContent = "✖";
 
+  const label = document.createElement("div");
+  label.className = "label";
+  label.appendChild(a);
+  label.appendChild(del);
+
   el.appendChild(dot);
-  el.appendChild(a);
-  el.appendChild(del);
+  el.appendChild(label);
 
   const position = normalizedPosition(d);
 
   function render(){
     el.style.left = (position.x*innerWidth)+"px";
     el.style.top = (position.y*innerHeight)+"px";
-    el.classList.toggle("flip",position.x>0.62);
 
     const color = colorAt(position.x,position.y);
     dot.style.backgroundColor = color;
@@ -342,6 +407,13 @@ function createNode(d){
     position.y = clamp((clientY-offsetY)/innerHeight,0.025,0.975);
     render();
   }
+
+  function setSide(side){
+    el.classList.remove("side-right","side-left","side-top","side-bottom");
+    el.classList.add("side-"+side);
+  }
+
+  setSide(position.x>0.62 ? "left" : "right");
 
   del.onclick = () => {
     el.remove();
@@ -374,6 +446,7 @@ function createNode(d){
     if(dot.hasPointerCapture(e.pointerId)){
       dot.releasePointerCapture(e.pointerId);
     }
+    scheduleLabelLayout();
     save();
   }
 
@@ -385,7 +458,10 @@ function createNode(d){
   return {
     id:d.id,
     el,
+    label,
+    position,
     render,
+    setSide,
     get:()=>({
       id:d.id,
       title:d.title,
@@ -394,6 +470,63 @@ function createNode(d){
       ny:Number(position.y.toFixed(6))
     })
   };
+}
+
+function overlapArea(a,b){
+  const width = Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left));
+  const height = Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+  return width*height;
+}
+
+let labelLayoutFrame = 0;
+
+function scheduleLabelLayout(){
+  cancelAnimationFrame(labelLayoutFrame);
+  labelLayoutFrame = requestAnimationFrame(layoutLabels);
+}
+
+function layoutLabels(){
+  if(!matchMedia("(max-width: 600px)").matches){
+    for(const node of nodes) node.setSide(node.position.x>0.62 ? "left" : "right");
+    return;
+  }
+
+  const placedLabels = [];
+  const dots = nodes.map(node=>({node,rect:node.el.querySelector(".dot").getBoundingClientRect()}));
+  const ordered = [...nodes].sort((a,b)=>a.position.y-b.position.y || a.position.x-b.position.x);
+  const sides = ["right","left","bottom","top"];
+  const gapPenalty = 42;
+
+  for(const node of ordered){
+    let bestSide = sides[0];
+    let bestScore = Infinity;
+
+    for(let index=0;index<sides.length;index++){
+      const side = sides[index];
+      node.setSide(side);
+      const rect = node.label.getBoundingClientRect();
+      const outsideWidth = Math.max(0,-rect.left)+Math.max(0,rect.right-innerWidth);
+      const outsideHeight = Math.max(0,-rect.top)+Math.max(0,rect.bottom-innerHeight);
+      let score = (outsideWidth*rect.height + outsideHeight*rect.width)*30 + index*gapPenalty;
+
+      for(const previous of placedLabels){
+        score += overlapArea(rect,previous)*40;
+      }
+
+      for(const item of dots){
+        if(item.node===node) continue;
+        score += overlapArea(rect,item.rect)*60;
+      }
+
+      if(score<bestScore){
+        bestScore=score;
+        bestSide=side;
+      }
+    }
+
+    node.setSide(bestSide);
+    placedLabels.push(node.label.getBoundingClientRect());
+  }
 }
 
 // =====================
@@ -426,9 +559,10 @@ async function load(){
 
 window.addEventListener("resize",()=>{
   for(const node of nodes) node.render();
+  scheduleLabelLayout();
 });
 
-load();
+load().then(scheduleLabelLayout);
 </script>
 
 </body>
